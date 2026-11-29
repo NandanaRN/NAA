@@ -1,0 +1,278 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Poppins:wght@300;400;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-paper: #FDFBF7;
+  --text-ink: #111111;
+  --color-fire: #B91C1C; /* Ruby Red */
+  --color-gold: #D97706; /* Fiery Gold */
+  --color-ash: #F5F5F5;
+}
+
+body {
+  font-family: 'Poppins', sans-serif;
+  background-color: var(--bg-paper);
+  color: var(--text-ink);
+  overflow-x: hidden;
+}
+
+/* The "Divine" Font for Headers */
+h1, h2, h3 {
+  font-family: 'Cinzel', serif;
+}
+
+/* Custom Scrollbar - Gold & Red */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-paper);
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(to bottom, var(--color-fire), var(--color-gold));
+  border-radius: 10px;
+}
+
+/* ANIMATIONS - THE "MASS" EFFECT */
+
+/* Fire Text Gradient */
+.text-fire {
+  background: linear-gradient(to right, #B91C1C, #D97706, #B91C1C);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: fireGradient 3s ease infinite;
+}
+
+@keyframes fireGradient {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* The "Mass" Entrance - Staggered */
+@keyframes epicReveal {
+  0% { opacity: 0; transform: translateY(80px) scale(0.9); filter: blur(10px); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+.animate-epic {
+  animation: epicReveal 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Rotating Cosmic Ring */
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin-slow {
+  animation: spinSlow 20s linear infinite;
+}
+
+/* Pulse Glow for Elements */
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 20px rgba(185, 28, 28, 0.1); }
+  50% { box-shadow: 0 0 40px rgba(185, 28, 28, 0.4); }
+}
+
+.animate-glow {
+  animation: pulseGlow 3s ease-in-out infinite;
+}
+
+/* Float for Cards */
+@keyframes floatCard {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(1deg); }
+}
+
+.float-card:hover {
+  animation: floatCard 3s ease-in-out infinite;
+}
+
+/* Fire Particle Effect (CSS Only for performance) */
+.fire-particle {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: #D97706;
+  border-radius: 50%;
+  box-shadow: 0 0 10px #D97706;
+  animation: rise 5s linear infinite;
+  opacity: 0;
+}
+
+@keyframes rise {
+  0% { opacity: 0; transform: translateY(0) scale(1); }
+  20% { opacity: 1; }
+  90% { opacity: 0.5; }
+  100% { opacity: 0; transform: translateY(-100vh) scale(0); }
+}
+
+/* TEMPLE ARCH — course cards & framing */
+.temple-arch {
+  border-top-left-radius: 50% 26%;
+  border-top-right-radius: 50% 26%;
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.temple-arch-sm {
+  border-top-left-radius: 50% 30%;
+  border-top-right-radius: 50% 30%;
+  border-bottom-left-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
+
+/* ORBITAL DANCE WHEEL */
+@keyframes orbitSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes orbitSpinReverse {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+
+.orbit-ring {
+  animation: orbitSpin 40s linear infinite;
+  will-change: transform;
+}
+
+.orbit-counter {
+  animation: orbitSpinReverse 40s linear infinite;
+  will-change: transform;
+}
+
+.orbit-paused .orbit-ring,
+.orbit-paused .orbit-counter,
+.group:hover .orbit-ring,
+.group:hover .orbit-counter {
+  animation-play-state: paused;
+}
+
+.orbit-wheel {
+  --r: 112px;
+  width: 300px;
+  height: 300px;
+}
+
+@media (min-width: 768px) {
+  .orbit-wheel {
+    --r: 158px;
+    width: 420px;
+    height: 420px;
+  }
+}
+
+.orbit-node {
+  transform: translate(-50%, -50%) rotate(var(--a)) translateY(calc(-1 * var(--r))) rotate(calc(-1 * var(--a)));
+}
+
+/* Editorial accents */
+.editorial-rule {
+  background: linear-gradient(to right, transparent, #D97706, #B91C1C, #D97706, transparent);
+}
+
+.drop-cap::first-letter {
+  font-family: 'Cinzel', serif;
+  font-weight: 900;
+  font-size: 3.6rem;
+  line-height: 0.85;
+  float: left;
+  padding-right: 0.5rem;
+  padding-top: 0.35rem;
+  color: #B91C1C;
+}
+
+/* Stage section — deep crimson atmosphere (same palette) */
+.section-stage {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(217, 119, 6, 0.18), transparent 55%),
+    radial-gradient(ellipse 100% 80% at 50% 100%, rgba(17, 17, 17, 0.55), transparent 60%),
+    linear-gradient(180deg, #FDFBF7 0%, #B91C1C 14%, #8B1515 55%, #5C0E0E 100%);
+}
+
+.stage-transition-top {
+  background: linear-gradient(180deg, #FDFBF7 0%, rgba(185, 28, 28, 0.35) 45%, #B91C1C 100%);
+}
+
+.stage-transition-bottom {
+  background: linear-gradient(180deg, #5C0E0E 0%, #B91C1C 40%, rgba(185, 28, 28, 0.25) 75%, #FDFBF7 100%);
+}
+
+/* Milestone spotlight — fade in on change, then a slow cinematic drift */
+@keyframes spotlightIn {
+  from { opacity: 0; transform: scale(1.05); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes spotlightDrift {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+.animate-spotlight {
+  animation: spotlightIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both,
+    spotlightDrift 16s ease-in-out 0.55s infinite alternate;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.3s ease forwards;
+}
+
+/* Team — auto-scrolling member cards */
+@keyframes team-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.team-marquee .flex {
+  animation: team-scroll 55s linear infinite;
+}
+
+.team-marquee:hover .flex {
+  animation-play-state: paused;
+}
+
+/* Accessibility — skip link (visible on keyboard focus) */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  background: #B91C1C;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 0.5rem;
+  top: 0.5rem;
+}
+
+/* Accessibility — honour the user's reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
