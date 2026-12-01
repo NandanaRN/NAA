@@ -47,16 +47,6 @@ as $$
   );
 $$;
 
-create or replace function public.naa_registration_open()
-returns boolean
-language sql
-stable
-security definer
-set search_path = public, pg_temp
-as $$
-  select coalesce((select s.is_open from public.registration_settings s where s.id = 1), false);
-$$;
-
 create or replace function public.naa_payment_screenshot_exists(
   p_registration_id uuid,
   p_screenshot_path text
@@ -154,6 +144,16 @@ create table if not exists public.registration_settings (
 insert into public.registration_settings (id)
 values (1)
 on conflict (id) do nothing;
+
+create or replace function public.naa_registration_open()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select coalesce((select s.is_open from public.registration_settings s where s.id = 1), false);
+$$;
 
 create table if not exists public.event_registrations (
   id uuid primary key default gen_random_uuid(),
