@@ -7,21 +7,17 @@ The website uses React, Vite and Supabase Auth, Postgres, Realtime and Storage. 
 1. Create a Supabase project and back it up before changing an existing project.
 2. Inspect existing tables, then run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor as the project owner. It creates admin authorization, content, news, registration and storage policies while retaining the existing public blog/review tables.
 3. In **Authentication → Settings → User Signups**, disable public sign-ups.
-4. In **Authentication → Users**, create the admin/founder user through this trusted process. Do not add a public sign-up form.
-5. In SQL Editor, create that user’s profile using the exact Auth user UUID:
+4. In **Authentication → Users**, create the administrator with the email `admin@natyakshetra.com` through this trusted process. Set a temporary password privately; do not share it in chat or source control. Do not add a public sign-up form.
+5. In SQL Editor, authorize that existing Auth account:
 
    ```sql
    insert into public.admin_profiles (id, email, name, role, password_last_changed)
-   values (
-     'AUTH-USER-UUID',
-     'admin@example.com',
-     'Administrator',
-     'admin',
-     now() - interval '181 days'
-   );
+   select id, email, 'Natyakshetra Administrator', 'admin', now() - interval '181 days'
+   from auth.users
+   where lower(email) = lower('admin@natyakshetra.com');
    ```
 
-   Use `founder` for the academy founder. The old timestamp forces a password change on first sign-in; the Auth password-change trigger then records future changes.
+   Confirm that one profile row was inserted. The old timestamp forces a password change on first sign-in; the Auth password-change trigger then records future changes. Use `founder` as the role only for a separately authorized founder account.
 6. Copy the Project URL and anon/publishable key from **Project Settings → API**.
 7. On the first authorized dashboard visit, review and save the starter art forms, journey entries and team members to initialize the managed content.
 8. Configure registration event details and keep registration closed until payment instructions have been checked.
