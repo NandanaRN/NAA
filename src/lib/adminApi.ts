@@ -1,153 +1,160 @@
-const TOKEN_KEY = 'naa_admin_token';
+import { isSupabaseConfigured, supabase } from './supabase';
+
+const PASSWORD_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 
 export interface AdminSession {
+  id: string;
   email: string;
-  role: 'admin' | 'founder' | string;
+  role: 'admin' | 'founder';
   name: string;
+  passwordChangeRequired: boolean;
 }
 
-export const getAdminToken = () => localStorage.getItem(TOKEN_KEY);
-
-const authHeaders = (): Record<string, string> => {
-  const token = getAdminToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+const requireConfiguration = () => {
+  if (!isSupabaseConfigured) {
+    throw new Error(
+      'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+    );
+  }
 };
 
-const readError = async (response: Response, fallback: string) => {
-  const data = await response.json().catch(() => null);
-  return data?.message || fallback;
+const profileFor = async (id: string, email: string): Promise<AdminSession> => {
+  const { data, error } = await supabase
+    .from('admin_profiles')
+    .select('id,email,name,role,password_last_changed')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data || !['admin', 'founder'].includes(data.role)) {
+    await supabase.auth.signOut();
+    throw new Error('This account is not authorized to access the dashboard.');
+  }
+
+  const changedAt = data.password_last_changed
+    ? new Date(data.password_last_changed).getTime()
+    : 0;
+  const passwordChangeRequired =
+    !Number.isFinite(changedAt) || Date.now() - changedAt >= PASSWORD_MAX_AGE_MS;
+
+  return {
+    id: data.id,
+    email: data.email || email,
+    role: data.role,
+    name: data.name || data.email || email,
+    passwordChangeRequired,
+  };
 };
 
 export async function adminLogin(email: string, password: string) {
-  let response: Response;
+  requireConfiguration();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: email.trim(),
+    password,
+  });
+  if (error) throw error;
+  if (!data.user) throw new Error('Could not verify the signed-in account.');
+
   try {
-    response = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-  } catch {
-    throw new Error(
-      'Could not reach the admin API. Run the site with “npm run dev”.'
-    );
+    return await profileFor(data.user.id, data.user.email ?? email);
+  } catch (error) {
+    await supabase.auth.signOut();
+    throw error;
   }
-
-  if (!response.ok) {
-    throw new Error(await readError(response, 'Could not sign in.'));
-  }
-
-  const data = await response.json();
-  localStorage.setItem(TOKEN_KEY, data.token);
-  return data as { token: string } & AdminSession;
 }
 
 export async function verifyAdmin(): Promise<AdminSession | null> {
-  if (!getAdminToken()) return null;
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const user = data.session?.user;
+  if (!user) return null;
+
   try {
-    const response = await fetch('/api/auth/verify', {
-      headers: { ...authHeaders() },
-    });
-    if (!response.ok) {
-      localStorage.removeItem(TOKEN_KEY);
-      return null;
-    }
-    const data = await response.json();
-    if (!data?.valid) return null;
-    return {
-      email: data.email,
-      role: data.role,
-      name: data.name,
-    } as AdminSession;
+    return await profileFor(user.id, user.email ?? '');
   } catch {
+    await supabase.auth.signOut();
     return null;
   }
 }
 
-export function adminLogout() {
-  localStorage.removeItem(TOKEN_KEY);
+export async function changeAdminPassword(password: string) {
+  requireConfiguration();
+  const { data, error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+  if (!data.user) throw new Error('Password changed but the user session is missing.');
+  const { data: profile, error: profileError } = await supabase
+    .from('admin_profiles')
+    .select('password_last_changed')
+    .eq('id', data.user.id)
+    .single();
+  if (profileError) throw profileError;
+  const changedAt = new Date(profile.password_last_changed).getTime();
+  if (!Number.isFinite(changedAt) || Date.now() - changedAt > 60_000) {
+    throw new Error('Password changed, but password-age tracking did not update. Check that the database trigger is installed.');
+  }
 }
 
-const readFileAsDataUrl = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Could not read that file.'));
-    reader.readAsDataURL(file);
-  });
+export async function adminLogout() {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+}
 
-const MAX_IMAGE_EDGE = 1600;
-const JPEG_QUALITY = 0.82;
-
-/**
- * Downscales large photos in the browser before upload so the admin stays
- * fast and the archived originals are not wasted on 12 MP camera files.
- */
-const compressImage = async (file: File): Promise<string> => {
-  if (file.type === 'image/gif' || file.type === 'image/svg+xml') {
-    return readFileAsDataUrl(file);
+const compressImage = async (file: File): Promise<Blob> => {
+  if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+    throw new Error('Choose a JPG, PNG, WebP or GIF image.');
   }
+  if (file.size > 12 * 1024 * 1024) {
+    throw new Error('Images must be smaller than 12 MB.');
+  }
+  if (file.type === 'image/gif') return file;
 
-  const sourceUrl = URL.createObjectURL(file);
+  const source = URL.createObjectURL(file);
   try {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Could not read that image.'));
-      img.src = sourceUrl;
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('Could not read the selected image.'));
+      element.src = source;
     });
-
-    const longest = Math.max(image.width, image.height);
-    if (longest <= MAX_IMAGE_EDGE && file.size <= 900 * 1024) {
-      return readFileAsDataUrl(file);
-    }
-
-    const scale = Math.min(1, MAX_IMAGE_EDGE / longest);
-    const width = Math.round(image.width * scale);
-    const height = Math.round(image.height * scale);
-
+    const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
     const context = canvas.getContext('2d');
-    if (!context) return readFileAsDataUrl(file);
-
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, width, height);
-    context.drawImage(image, 0, 0, width, height);
-
-    const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
-    return dataUrl.length < (await readFileAsDataUrl(file)).length
-      ? dataUrl
-      : readFileAsDataUrl(file);
-  } catch {
-    return readFileAsDataUrl(file);
+    if (!context) throw new Error('Image compression is unavailable in this browser.');
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('Could not compress image.'))),
+        'image/jpeg',
+        0.84
+      );
+    });
   } finally {
-    URL.revokeObjectURL(sourceUrl);
+    URL.revokeObjectURL(source);
   }
 };
 
 export async function uploadImage(file: File) {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Please choose an image file.');
-  }
-  if (file.size > 8 * 1024 * 1024) {
-    throw new Error('Image must be smaller than 8 MB.');
-  }
+  requireConfiguration();
+  const blob = await compressImage(file);
+  const isGif = blob.type === 'image/gif';
+  const path = `${crypto.randomUUID()}.${isGif ? 'gif' : 'jpg'}`;
+  const { error } = await supabase.storage
+    .from('public-content')
+    .upload(path, blob, { contentType: isGif ? 'image/gif' : 'image/jpeg', upsert: false });
+  if (error) throw error;
+  const { data } = supabase.storage.from('public-content').getPublicUrl(path);
+  return data.publicUrl;
+}
 
-  const dataUrl = await compressImage(file);
-  const response = await fetch('/api/upload', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...authHeaders(),
-    },
-    body: JSON.stringify({ dataUrl, filename: file.name }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await readError(response, 'Upload failed.'));
-  }
-
-  const data = await response.json();
-  return data.url as string;
+export async function deletePublicImage(url: string) {
+  if (!isSupabaseConfigured) return;
+  const marker = '/storage/v1/object/public/public-content/';
+  const index = url.indexOf(marker);
+  if (index < 0) return;
+  const path = decodeURIComponent(url.slice(index + marker.length));
+  const { error } = await supabase.storage.from('public-content').remove([path]);
+  if (error) throw error;
 }

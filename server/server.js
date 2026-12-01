@@ -9,7 +9,6 @@ dotenv.config();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 5001;
 const DIST_DIR = path.join(__dirname, '..', 'dist');
-const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 process.on('uncaughtException', (err) => {
   console.error('Uncaught Exception:', err);
@@ -22,7 +21,6 @@ process.on('unhandledRejection', (err) => {
 const app = express();
 
 app.use('/api', createApiRouter());
-app.use('/uploads', express.static(path.join(PUBLIC_DIR, 'uploads')));
 app.use(express.static(DIST_DIR));
 
 // SPA fallback for any non-API route

@@ -32,6 +32,11 @@ const TeamCard: React.FC<{ member: Member }> = ({ member }) => (
         <p className="mt-1 text-[10px] uppercase tracking-[0.18em] font-bold text-[#FBBF24]">
           {member.role}
         </p>
+        {member.bio && (
+          <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-white/75">
+            {member.bio}
+          </p>
+        )}
       </div>
     </div>
   </article>

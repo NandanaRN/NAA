@@ -34,12 +34,14 @@ import {
   type TeamMemberContent,
 } from '../lib/defaultContent';
 import {
+  deletePublicImage,
   adminLogout,
   uploadImage,
   verifyAdmin,
   type AdminSession,
 } from '../lib/adminApi';
 import { navigate } from '../lib/router';
+import { isSupabaseConfigured } from '../lib/supabase';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -78,8 +80,12 @@ const TABS: { key: AdminTab; label: string; hint: string; icon: ReactNode }[] = 
 const uid = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
-const clone = (value: SiteContent): SiteContent =>
-  JSON.parse(JSON.stringify(value)) as SiteContent;
+const clone = (value: SiteContent): SiteContent => ({
+  art_forms: JSON.parse(JSON.stringify(value.art_forms)) as SiteContent['art_forms'],
+  journey_items: JSON.parse(JSON.stringify(value.journey_items)) as SiteContent['journey_items'],
+  team_members: JSON.parse(JSON.stringify(value.team_members)) as SiteContent['team_members'],
+  updatedAt: value.updatedAt,
+});
 
 const sortItems = <T extends { order?: number }>(items: T[]) =>
   [...items].sort(byOrder);
@@ -236,7 +242,7 @@ const ImageField = ({
             <input
               value={value ?? ''}
               onChange={(event) => onChange(event.target.value)}
-              placeholder="/uploads/photo.jpg"
+              placeholder="Image URL or uploaded storage path"
               className={inputClass}
             />
             <button
@@ -1308,7 +1314,7 @@ const TeamEditor = ({
 /* Admin page                                                         */
 /* ------------------------------------------------------------------ */
 const AdminPage = () => {
-  const { content, status, save } = useContent();
+  const { content, status, save, source } = useContent();
   const [session, setSession] = useState<AdminSession | null>(null);
   const [checking, setChecking] = useState(true);
   const [tab, setTab] = useState<AdminTab>('art_forms');
@@ -1325,11 +1331,21 @@ const AdminPage = () => {
 
   useEffect(() => {
     let alive = true;
-    void verifyAdmin().then((admin) => {
-      if (!alive) return;
-      setSession(admin);
-      setChecking(false);
-    });
+    void verifyAdmin()
+      .then((admin) => {
+        if (!alive) return;
+        if (admin?.passwordChangeRequired) {
+          navigate('/login?change=required', { replace: true });
+          return;
+        }
+        setSession(admin);
+        setChecking(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setSession(null);
+        setChecking(false);
+      });
     return () => {
       alive = false;
     };
@@ -1350,8 +1366,11 @@ const AdminPage = () => {
 
   const stripped = (value: SiteContent | null) => {
     if (!value) return '';
-    const { updatedAt: _ignored, ...rest } = value;
-    return JSON.stringify(rest);
+    return JSON.stringify({
+      art_forms: value.art_forms,
+      journey_items: value.journey_items,
+      team_members: value.team_members,
+    });
   };
 
   const dirty = Boolean(draft) && stripped(draft) !== stripped(content);
@@ -1363,6 +1382,33 @@ const AdminPage = () => {
       setDraft(clone(saved));
       setSavedAt(new Date().toLocaleTimeString());
       toast.success(message);
+      const referencedImages = new Set(
+        [
+          ...next.art_forms.map((item) => item.image),
+          ...next.journey_items.flatMap((item) =>
+            item.type === 'production' ? [item.image, ...item.gallery] : []
+          ),
+          ...next.team_members.map((item) => item.img),
+        ].filter((value): value is string => Boolean(value))
+      );
+      const previousImages = new Set(
+        [
+          ...content.art_forms.map((item) => item.image),
+          ...content.journey_items.flatMap((item) =>
+            item.type === 'production' ? [item.image, ...item.gallery] : []
+          ),
+          ...content.team_members.map((item) => item.img),
+        ].filter((value): value is string => Boolean(value))
+      );
+      try {
+        await Promise.all(
+          [...previousImages]
+            .filter((image) => !referencedImages.has(image))
+            .map(deletePublicImage)
+        );
+      } catch (error) {
+        toast.error(error instanceof Error ? `Saved, but image cleanup failed: ${error.message}` : 'Saved, but image cleanup failed.');
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save changes.');
     } finally {
@@ -1375,8 +1421,13 @@ const AdminPage = () => {
     void persist(draft, 'Changes saved — the website is updated.');
   };
 
-  const signOut = () => {
-    adminLogout();
+  const signOut = async () => {
+    try {
+      await adminLogout();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not sign out.');
+      return;
+    }
     setSession(null);
     setDraft(null);
     initialised.current = false;
@@ -1494,6 +1545,30 @@ const AdminPage = () => {
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                {source === 'defaults' && (
+                  <button
+                    type="button"
+                    onClick={() => void persist(DEFAULT_CONTENT, 'Starter content is now managed in Supabase.')}
+                    disabled={saving || !isSupabaseConfigured}
+                    className="inline-flex items-center gap-1.5 border border-[#D97706]/40 px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#7C2D12] hover:border-[#D97706] disabled:opacity-50"
+                  >
+                    Publish starter content
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate('/login?change=voluntary')}
+                  className="inline-flex items-center gap-1.5 border border-[#B91C1C]/20 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#B91C1C] hover:border-[#D97706]"
+                >
+                  Change password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/operations')}
+                  className="inline-flex items-center gap-1.5 border border-[#B91C1C]/20 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#B91C1C] hover:border-[#D97706]"
+                >
+                  News &amp; registrations
+                </button>
                 <button
                   type="button"
                   onClick={() => navigate('/')}
