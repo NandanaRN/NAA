@@ -9,17 +9,20 @@ import {
 const NAVIGATE_EVENT = 'naa:navigate';
 
 const normalisePath = (path: string) => {
-  if (!path) return '/';
-  const clean = path.split('?')[0].split('#')[0];
-  if (clean.length > 1 && clean.endsWith('/')) return clean.slice(0, -1);
-  return clean || '/';
+  const parsed = new URL(path || '/', window.location.origin);
+  let pathname = parsed.pathname;
+  if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
+  return `${pathname}${parsed.search}${parsed.hash}`;
 };
 
-export const currentPath = () => normalisePath(window.location.pathname);
+export const currentPath = () => {
+  const path = window.location.pathname;
+  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+};
 
 export const navigate = (to: string, options?: { replace?: boolean }) => {
   const target = normalisePath(to);
-  if (target === currentPath()) return;
+  if (target === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
   if (options?.replace) {
     window.history.replaceState(null, '', target);
   } else {
@@ -34,9 +37,7 @@ export const usePathname = () => {
 
   const sync = useCallback(() => {
     const legacyHash = window.location.hash;
-    if (legacyHash.startsWith('#/')) {
-      window.history.replaceState(null, '', legacyHash.slice(1));
-    }
+    if (legacyHash.startsWith('#/')) window.history.replaceState(null, '', legacyHash.slice(1));
     setPath(currentPath());
   }, []);
 

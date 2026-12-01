@@ -10,7 +10,8 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Settings } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { adminLogin, adminLogout } from "@/lib/adminApi";
+import { navigate } from "@/lib/router";
 import { useToast } from "@/hooks/use-toast";
 
 interface AdminPanelProps {
@@ -47,24 +48,16 @@ const AdminPanel = ({ isAdmin, onToggleAdmin }: AdminPanelProps) => {
   const handleLogin = async () => {
     setIsLoading(true);
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (error) throw error;
-
-      if (data.session) {
-        localStorage.setItem("adminToken", data.session.access_token);
-        onToggleAdmin();
-        setShowPasswordDialog(false);
-        setEmail("");
-        setPassword("");
-        toast({
-          title: "Success",
-          description: "Logged in successfully",
-        });
+      const admin = await adminLogin(email, password);
+      if (admin.passwordChangeRequired) {
+        navigate("/login?change=required", { replace: true });
+        return;
       }
+      onToggleAdmin();
+      setShowPasswordDialog(false);
+      setEmail("");
+      setPassword("");
+      toast({ title: "Success", description: "Logged in successfully" });
     } catch (error) {
       toast({
         title: "Error",
@@ -77,9 +70,17 @@ const AdminPanel = ({ isAdmin, onToggleAdmin }: AdminPanelProps) => {
     }
   };
 
-  const handleLogout = () => {
-    supabase.auth.signOut();
-    localStorage.removeItem("adminToken");
+  const handleLogout = async () => {
+    try {
+      await adminLogout();
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Could not log out",
+        variant: "destructive",
+      });
+      return;
+    }
     onToggleAdmin();
     toast({
       title: "Logged out",

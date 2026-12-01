@@ -21,6 +21,10 @@ import {
 
 type Tab = 'productions' | 'performances';
 type Milestone = ProductionItemContent;
+type StagesContent = Record<
+  StageCategory,
+  { title: string; detail: string; link: string; date: string; location: string }[]
+>;
 
 const SECTION_INTRO =
   'A collection of Natyakshetra’s productions, student milestones and performance journeys, reflecting the many spaces where the art has been learnt, celebrated and presented.';
@@ -292,13 +296,14 @@ const ProductionCard: React.FC<{
   onClick: () => void;
   index: number;
 }> = ({ item, onClick, index }) => {
-  const { title, label, img, icon } = item;
+  const { title, label } = item;
+  const img = item.image;
   const preloaded = React.useRef(false);
 
   const preload = () => {
     if (preloaded.current) return;
     preloaded.current = true;
-    item.snaps.forEach((src) => {
+    item.gallery.forEach((src) => {
       const image = new Image();
       image.src = src;
     });
@@ -475,6 +480,14 @@ const StageTree: React.FC<{ stages: StagesContent }> = ({ stages }) => {
                           <span className="w-1.5 h-1.5 rotate-45 bg-[#D97706] shrink-0 mt-1.5"></span>
                           <p className="font-serif font-bold text-[#111111] text-sm md:text-[15px] leading-snug group-hover/venue:text-[#B91C1C] transition-colors">
                             {item.title}
+                            {(item.date || item.location) && (
+                              <span className="mt-1 block font-sans text-[10px] font-normal text-gray-500">
+                                {[item.location, item.date].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
+                            <span className="mt-1 block font-sans text-[9px] font-bold uppercase tracking-[0.1em] text-[#B91C1C]">
+                              View Proof on Instagram
+                            </span>
                           </p>
                           <ExternalLink
                             size={13}
@@ -486,6 +499,11 @@ const StageTree: React.FC<{ stages: StagesContent }> = ({ stages }) => {
                           <span className="w-1.5 h-1.5 rotate-45 bg-[#D97706] shrink-0 mt-1.5"></span>
                           <p className="font-serif font-bold text-[#111111] text-sm md:text-[15px] leading-snug">
                             {item.title}
+                            {(item.date || item.location) && (
+                              <span className="mt-1 block font-sans text-[10px] font-normal text-gray-500">
+                                {[item.location, item.date].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
                           </p>
                         </div>
                       )}

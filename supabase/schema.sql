@@ -1,121 +1,447 @@
--- Create blogs table
-CREATE TABLE IF NOT EXISTS blogs (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    title TEXT NOT NULL,
-    excerpt TEXT NOT NULL,
-    date TEXT NOT NULL,
-    images TEXT[] NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc', NOW())
+-- Apply once from the Supabase SQL Editor as the project owner. Back up the
+-- project and inspect existing tables before applying to a production project.
+create extension if not exists pgcrypto;
+
+create table if not exists public.blogs (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  excerpt text not null,
+  date text not null,
+  images text[] not null default '{}',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.reviews (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  role text not null,
+  rating integer not null check (rating between 1 and 5),
+  text text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
--- Create reviews table
-CREATE TABLE IF NOT EXISTS reviews (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    name TEXT NOT NULL,
-    role TEXT NOT NULL,
-    rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
-    text TEXT NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc', NOW())
+create table if not exists public.admin_profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text not null unique,
+  name text not null,
+  role text not null check (role in ('admin', 'founder')),
+  password_last_changed timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
--- Insert initial blog data
-INSERT INTO blogs (title, excerpt, date, images) VALUES
-(
-    'The Grace of Mohiniyattam',
-    'Discover the enchanting dance form of Kerala.',
-    'March 15, 2024',
-    ARRAY[
-        'https://images.unsplash.com/photo-1583224964050-a69e43b4c881?w=600&q=80',
-        'https://images.unsplash.com/photo-1599899211665-e7c33c0e1d70?w=600&q=80',
-        'https://images.unsplash.com/photo-1580477667995-2b94f01c9516?w=600&q=80'
-    ]
-),
-(
-    'Kathak: Stories in Motion',
-    'Explore the rhythmic beauty of North Indian classical dance.',
-    'March 10, 2024',
-    ARRAY[
-        'https://images.unsplash.com/photo-1599899211665-e7c33c0e1d70?w=600&q=80',
-        'https://images.unsplash.com/photo-1583224964050-a69e43b4c881?w=600&q=80',
-        'https://images.unsplash.com/photo-1596524430615-b46475ddff6e?w=600&q=80'
-    ]
-),
-(
-    'Western Dance Techniques',
-    'Learn about contemporary and jazz dance forms.',
-    'March 5, 2024',
-    ARRAY[
-        'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=600&q=80',
-        'https://images.unsplash.com/photo-1547153760-18fc9498041f?w=600&q=80',
-        'https://images.unsplash.com/photo-1518834107812-67b0b7c58434?w=600&q=80'
-    ]
-),
-(
-    'The Art of Classical Music',
-    'Understanding the relationship between music and dance.',
-    'February 28, 2024',
-    ARRAY[
-        'https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=600&q=80',
-        'https://images.unsplash.com/photo-1507838153414-b4b713384a76?w=600&q=80',
-        'https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?w=600&q=80'
-    ]
+create or replace function public.naa_is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select exists (
+    select 1
+    from public.admin_profiles p
+    where p.id = auth.uid()
+      and p.role in ('admin', 'founder')
+      and p.password_last_changed > now() - interval '180 days'
+  );
+$$;
+
+create or replace function public.naa_payment_screenshot_exists(
+  p_registration_id uuid,
+  p_screenshot_path text
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, storage, pg_temp
+as $$
+  select p_screenshot_path ~ (
+    '^' || p_registration_id::text ||
+    '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]jpg$'
+  )
+  and exists (
+    select 1
+    from storage.objects o
+    where o.bucket_id = 'payment-screenshots'
+      and o.name = p_screenshot_path
+  );
+$$;
+revoke all on function public.naa_payment_screenshot_exists(uuid, text) from public;
+grant execute on function public.naa_payment_screenshot_exists(uuid, text) to anon, authenticated;
+
+create table if not exists public.site_content_state (
+  id integer primary key check (id = 1),
+  initialized boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+insert into public.site_content_state (id, initialized)
+values (1, false)
+on conflict (id) do nothing;
+
+create table if not exists public.art_forms (
+  id text primary key,
+  data jsonb not null,
+  active boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.journey_items (
+  id text primary key,
+  item_type text not null check (item_type in ('production', 'stage')),
+  data jsonb not null,
+  active boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.team_members (
+  id text primary key,
+  data jsonb not null,
+  active boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
--- Insert initial review data
-INSERT INTO reviews (name, role, rating, text) VALUES
-(
-    'Priya Sharma',
-    'Student',
-    5,
-    'Learning Kathak at Natyakshetra has been transformative. The teachers are patient, knowledgeable, and truly passionate about dance. I''ve grown so much as a performer!'
-),
-(
-    'Rajesh Kumar',
-    'Parent',
-    5,
-    'My daughter has been learning Mohiniyattam here for three years. The structured curriculum and individual attention have helped her excel. Highly recommended!'
-),
-(
-    'Ananya Menon',
-    'Student',
-    5,
-    'The fusion of traditional and contemporary styles makes learning here unique. The academy provides excellent performance opportunities and the atmosphere is very encouraging.'
-),
-(
-    'Deepa Iyer',
-    'Parent',
-    5,
-    'Exceptional training and a warm, supportive environment. The teachers genuinely care about each student''s progress. Our son''s confidence has soared since joining!'
+create table if not exists public.news_posts (
+  id uuid primary key default gen_random_uuid(),
+  headline text not null,
+  date date not null,
+  category text not null check (category in ('Upcoming Performance', 'Announcement', 'Workshop', 'Achievement')),
+  description text not null default '',
+  image_url text not null,
+  action_label text,
+  action_url text,
+  pinned boolean not null default false,
+  published boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
--- Enable Row Level Security
-ALTER TABLE blogs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE reviews ENABLE ROW LEVEL SECURITY;
+create table if not exists public.registration_settings (
+  id integer primary key check (id = 1),
+  is_open boolean not null default false,
+  event_name text not null default '',
+  fee_inr numeric(10,2) not null default 0 check (fee_inr >= 0),
+  upi_id text not null default '',
+  qr_code_url text not null default '',
+  manager_whatsapp text not null default '',
+  check (
+    not is_open
+    or (
+      event_name <> ''
+      and fee_inr > 0
+      and upi_id ~ '^[^@[:space:]]+@[^@[:space:]]+$'
+      and qr_code_url <> ''
+      and manager_whatsapp ~ '^[+0-9 ()-]{8,20}$'
+    )
+  ),
+  updated_at timestamptz not null default now()
+);
+insert into public.registration_settings (id)
+values (1)
+on conflict (id) do nothing;
 
--- Public read access for blogs
-CREATE POLICY "Public can view blogs" ON blogs
-    FOR SELECT USING (true);
+create or replace function public.naa_registration_open()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select coalesce((select s.is_open from public.registration_settings s where s.id = 1), false);
+$$;
 
--- Public read access for reviews
-CREATE POLICY "Public can view reviews" ON reviews
-    FOR SELECT USING (true);
+create table if not exists public.event_registrations (
+  id uuid primary key default gen_random_uuid(),
+  participant_name text not null,
+  age_category text not null,
+  phone text not null,
+  email text not null,
+  event_name text not null,
+  utr text not null unique check (utr ~ '^[0-9]{12}$'),
+  screenshot_path text not null,
+  status text not null default 'Pending Verification'
+    check (status in ('Pending Verification', 'Verified', 'Rejected')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 
--- Admin access for blogs (authenticated users with admin claim)
-CREATE POLICY "Authenticated users can insert blogs" ON blogs
-    FOR INSERT WITH CHECK (auth.jwt() ->> 'role' = 'authenticated');
+create or replace function public.save_site_content(p_content jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  item jsonb;
+  item_id text;
+begin
+  if not public.naa_is_admin() then
+    raise exception 'Authorized administrator access is required.';
+  end if;
 
-CREATE POLICY "Authenticated users can update blogs" ON blogs
-    FOR UPDATE USING (auth.jwt() ->> 'role' = 'authenticated');
+  delete from public.art_forms
+  where id not in (
+    select value->>'id'
+    from jsonb_array_elements(coalesce(p_content->'art_forms', '[]'::jsonb))
+  );
+  for item in select value from jsonb_array_elements(coalesce(p_content->'art_forms', '[]'::jsonb)) loop
+    item_id := item->>'id';
+    if item_id is null or item_id = '' then raise exception 'Every art form needs an id.'; end if;
+    insert into public.art_forms (id, data, active, sort_order)
+    values (item_id, item, coalesce((item->>'active')::boolean, true), coalesce((item->>'order')::integer, 0))
+    on conflict (id) do update set
+      data = excluded.data,
+      active = excluded.active,
+      sort_order = excluded.sort_order,
+      updated_at = now();
+  end loop;
 
-CREATE POLICY "Authenticated users can delete blogs" ON blogs
-    FOR DELETE USING (auth.jwt() ->> 'role' = 'authenticated');
+  delete from public.journey_items
+  where id not in (
+    select value->>'id'
+    from jsonb_array_elements(coalesce(p_content->'journey_items', '[]'::jsonb))
+  );
+  for item in select value from jsonb_array_elements(coalesce(p_content->'journey_items', '[]'::jsonb)) loop
+    item_id := item->>'id';
+    if item_id is null or item_id = '' then raise exception 'Every journey item needs an id.'; end if;
+    insert into public.journey_items (id, item_type, data, active, sort_order)
+    values (
+      item_id,
+      case when item->>'type' = 'stage' then 'stage' else 'production' end,
+      item,
+      coalesce((item->>'active')::boolean, true),
+      coalesce((item->>'order')::integer, 0)
+    )
+    on conflict (id) do update set
+      item_type = excluded.item_type,
+      data = excluded.data,
+      active = excluded.active,
+      sort_order = excluded.sort_order,
+      updated_at = now();
+  end loop;
 
--- Admin access for reviews
-CREATE POLICY "Authenticated users can insert reviews" ON reviews
-    FOR INSERT WITH CHECK (auth.jwt() ->> 'role' = 'authenticated');
+  delete from public.team_members
+  where id not in (
+    select value->>'id'
+    from jsonb_array_elements(coalesce(p_content->'team_members', '[]'::jsonb))
+  );
+  for item in select value from jsonb_array_elements(coalesce(p_content->'team_members', '[]'::jsonb)) loop
+    item_id := item->>'id';
+    if item_id is null or item_id = '' then raise exception 'Every team member needs an id.'; end if;
+    insert into public.team_members (id, data, active, sort_order)
+    values (item_id, item, coalesce((item->>'active')::boolean, true), coalesce((item->>'order')::integer, 0))
+    on conflict (id) do update set
+      data = excluded.data,
+      active = excluded.active,
+      sort_order = excluded.sort_order,
+      updated_at = now();
+  end loop;
 
-CREATE POLICY "Authenticated users can update reviews" ON reviews
-    FOR UPDATE USING (auth.jwt() ->> 'role' = 'authenticated');
+  update public.site_content_state
+  set initialized = true, updated_at = now()
+  where id = 1;
+end;
+$$;
+revoke all on function public.save_site_content(jsonb) from public;
+grant execute on function public.save_site_content(jsonb) to authenticated;
 
-CREATE POLICY "Authenticated users can delete reviews" ON reviews
-    FOR DELETE USING (auth.jwt() ->> 'role' = 'authenticated');
+create or replace function public.naa_touch_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+do $$
+declare
+  table_name text;
+begin
+  foreach table_name in array array['admin_profiles','art_forms','journey_items','team_members','news_posts','registration_settings','event_registrations'] loop
+    execute format('drop trigger if exists %I_touch_updated_at on public.%I', table_name, table_name);
+    execute format('create trigger %I_touch_updated_at before update on public.%I for each row execute function public.naa_touch_updated_at()', table_name, table_name);
+  end loop;
+end;
+$$;
+
+create or replace function public.naa_password_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.encrypted_password is distinct from old.encrypted_password then
+    update public.admin_profiles
+    set password_last_changed = now(), updated_at = now()
+    where id = new.id;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists naa_password_changed on auth.users;
+create trigger naa_password_changed
+after update of encrypted_password on auth.users
+for each row execute function public.naa_password_changed();
+
+alter table public.blogs enable row level security;
+alter table public.reviews enable row level security;
+alter table public.admin_profiles enable row level security;
+alter table public.site_content_state enable row level security;
+alter table public.art_forms enable row level security;
+alter table public.journey_items enable row level security;
+alter table public.team_members enable row level security;
+alter table public.news_posts enable row level security;
+alter table public.registration_settings enable row level security;
+alter table public.event_registrations enable row level security;
+
+grant select, insert, update, delete on public.blogs, public.reviews to authenticated;
+grant select on public.blogs, public.reviews to anon;
+grant select on public.admin_profiles to authenticated;
+grant select on public.site_content_state to anon, authenticated;
+grant select, insert, update, delete on public.art_forms, public.journey_items, public.team_members to authenticated;
+grant select on public.art_forms, public.journey_items, public.team_members to anon;
+grant select, insert, update, delete on public.news_posts to authenticated;
+grant select on public.news_posts to anon;
+grant select, insert, update, delete on public.registration_settings to authenticated;
+grant select on public.registration_settings to anon;
+grant insert on public.event_registrations to anon, authenticated;
+grant select, update, delete on public.event_registrations to authenticated;
+
+drop policy if exists "Public can view blogs" on public.blogs;
+create policy "Public can view blogs" on public.blogs
+for select to anon, authenticated using (true);
+drop policy if exists "Public can view reviews" on public.reviews;
+create policy "Public can view reviews" on public.reviews
+for select to anon, authenticated using (true);
+
+drop policy if exists "Authenticated users can insert blogs" on public.blogs;
+drop policy if exists "Authenticated users can update blogs" on public.blogs;
+drop policy if exists "Authenticated users can delete blogs" on public.blogs;
+drop policy if exists "Admin manages blogs" on public.blogs;
+create policy "Admin manages blogs" on public.blogs
+for all to authenticated using (public.naa_is_admin()) with check (public.naa_is_admin());
+drop policy if exists "Authenticated users can insert reviews" on public.reviews;
+drop policy if exists "Authenticated users can update reviews" on public.reviews;
+drop policy if exists "Authenticated users can delete reviews" on public.reviews;
+drop policy if exists "Admin manages reviews" on public.reviews;
+create policy "Admin manages reviews" on public.reviews
+for all to authenticated using (public.naa_is_admin()) with check (public.naa_is_admin());
+
+drop policy if exists "Admin profile self read" on public.admin_profiles;
+create policy "Admin profile self read" on public.admin_profiles
+for select to authenticated using (id = auth.uid());
+drop policy if exists "Public reads content state" on public.site_content_state;
+create policy "Public reads content state" on public.site_content_state
+for select to anon, authenticated using (true);
+
+do $$
+declare
+  table_name text;
+begin
+  foreach table_name in array array['art_forms','journey_items','team_members'] loop
+    execute format('drop policy if exists %I on public.%I', table_name || '_public_read', table_name);
+    execute format('create policy %I on public.%I for select to anon, authenticated using (active or public.naa_is_admin())', table_name || '_public_read', table_name);
+    execute format('drop policy if exists %I on public.%I', table_name || '_admin_manage', table_name);
+    execute format('create policy %I on public.%I for all to authenticated using (public.naa_is_admin()) with check (public.naa_is_admin())', table_name || '_admin_manage', table_name);
+  end loop;
+end;
+$$;
+
+drop policy if exists "Public reads published news" on public.news_posts;
+create policy "Public reads published news" on public.news_posts
+for select to anon, authenticated using (published or public.naa_is_admin());
+drop policy if exists "Admins manage news" on public.news_posts;
+create policy "Admins manage news" on public.news_posts
+for all to authenticated using (public.naa_is_admin()) with check (public.naa_is_admin());
+
+drop policy if exists "Public reads registration settings" on public.registration_settings;
+create policy "Public reads registration settings" on public.registration_settings
+for select to anon, authenticated using (true);
+drop policy if exists "Admins manage registration settings" on public.registration_settings;
+create policy "Admins manage registration settings" on public.registration_settings
+for all to authenticated using (public.naa_is_admin()) with check (public.naa_is_admin());
+
+drop policy if exists "Public creates pending registrations while open" on public.event_registrations;
+create policy "Public creates pending registrations while open" on public.event_registrations
+for insert to anon, authenticated
+with check (
+  public.naa_registration_open()
+  and status = 'Pending Verification'
+  and event_name = (select event_name from public.registration_settings where id = 1)
+  and utr ~ '^[0-9]{12}$'
+  and email ~* '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
+  and phone ~ '^[+0-9 ()-]{8,20}$'
+  and public.naa_payment_screenshot_exists(id, screenshot_path)
+);
+drop policy if exists "Admins read registrations" on public.event_registrations;
+create policy "Admins read registrations" on public.event_registrations
+for select to authenticated using (public.naa_is_admin());
+drop policy if exists "Admins update registrations" on public.event_registrations;
+create policy "Admins update registrations" on public.event_registrations
+for update to authenticated using (public.naa_is_admin()) with check (public.naa_is_admin());
+drop policy if exists "Admins delete registrations" on public.event_registrations;
+create policy "Admins delete registrations" on public.event_registrations
+for delete to authenticated using (public.naa_is_admin());
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+  ('public-content', 'public-content', true, 8388608, array['image/jpeg','image/png','image/webp','image/gif']),
+  ('payment-screenshots', 'payment-screenshots', false, 8388608, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Public reads website images" on storage.objects;
+create policy "Public reads website images" on storage.objects
+for select to anon, authenticated using (bucket_id = 'public-content');
+drop policy if exists "Admins upload website images" on storage.objects;
+create policy "Admins upload website images" on storage.objects
+for insert to authenticated with check (bucket_id = 'public-content' and public.naa_is_admin());
+drop policy if exists "Admins update website images" on storage.objects;
+create policy "Admins update website images" on storage.objects
+for update to authenticated using (bucket_id = 'public-content' and public.naa_is_admin())
+with check (bucket_id = 'public-content' and public.naa_is_admin());
+drop policy if exists "Admins delete website images" on storage.objects;
+create policy "Admins delete website images" on storage.objects
+for delete to authenticated using (bucket_id = 'public-content' and public.naa_is_admin());
+
+drop policy if exists "Public submits payment screenshot while open" on storage.objects;
+create policy "Public submits payment screenshot while open" on storage.objects
+for insert to anon, authenticated
+with check (
+  bucket_id = 'payment-screenshots'
+  and public.naa_registration_open()
+  and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.]jpg$'
+);
+drop policy if exists "Admins read payment screenshots" on storage.objects;
+create policy "Admins read payment screenshots" on storage.objects
+for select to authenticated using (bucket_id = 'payment-screenshots' and public.naa_is_admin());
+drop policy if exists "Admins delete payment screenshots" on storage.objects;
+create policy "Admins delete payment screenshots" on storage.objects
+for delete to authenticated using (bucket_id = 'payment-screenshots' and public.naa_is_admin());
+
+do $$
+declare
+  table_name text;
+begin
+  foreach table_name in array array['art_forms','journey_items','team_members','news_posts','registration_settings','event_registrations'] loop
+    if not exists (
+      select 1
+      from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = table_name
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', table_name);
+    end if;
+  end loop;
+end;
+$$;

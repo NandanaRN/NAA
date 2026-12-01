@@ -101,6 +101,13 @@ const Navigation: React.FC<NavigationProps> = ({ onGalleryClick }) => {
                   </a>
                 );
               })}
+              <a
+                href="/login"
+                onClick={handleLinkClick}
+                className="inline-flex items-center bg-[#B91C1C] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-white transition-colors hover:bg-[#991B1B]"
+              >
+                Admin Login
+              </a>
             </div>
 
             {/* Mobile toggle */}
@@ -158,6 +165,13 @@ const Navigation: React.FC<NavigationProps> = ({ onGalleryClick }) => {
                   </a>
                 );
               })}
+              <a
+                href="/login"
+                onClick={() => setIsOpen(false)}
+                className="mt-6 inline-flex min-h-12 items-center justify-center bg-[#B91C1C] px-5 text-sm font-semibold uppercase tracking-[0.14em] text-white transition-colors hover:bg-[#991B1B]"
+              >
+                Admin Login
+              </a>
             </div>
 
             {/* Traditional foot accent */}

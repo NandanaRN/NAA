@@ -1,191 +1,70 @@
-# 🚀 Deployment Guide - Natyakshetra Arts Academy
+# Natyakshetra Arts Academy deployment
 
-Complete guide for deploying your Natyakshetra Arts Academy app to Vercel with Supabase.
+The website uses React, Vite and Supabase Auth, Postgres, Realtime and Storage. Only the Supabase project URL and public anon/publishable key belong in the browser. Never add a service-role key to a `VITE_` variable.
 
-## 📋 Prerequisites
+## 1. Configure Supabase
 
-- GitHub account
-- Vercel account (sign up at [vercel.com](https://vercel.com))
-- Supabase project (your existing project)
+1. Create a Supabase project and back it up before changing an existing project.
+2. Inspect existing tables, then run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor as the project owner. It creates admin authorization, content, news, registration and storage policies while retaining the existing public blog/review tables.
+3. In **Authentication → Settings → User Signups**, disable public sign-ups.
+4. In **Authentication → Users**, create the administrator with the email `admin@natyakshetra.com` through this trusted process. Set a temporary password privately; do not share it in chat or source control. Do not add a public sign-up form.
+5. In SQL Editor, authorize that existing Auth account:
 
-## 🚀 Deployment Steps
+   ```sql
+   insert into public.admin_profiles (id, email, name, role, password_last_changed)
+   select id, email, 'Natyakshetra Administrator', 'admin', now() - interval '181 days'
+   from auth.users
+   where lower(email) = lower('admin@natyakshetra.com');
+   ```
 
-### 1. Prepare Supabase
+   Confirm that one profile row was inserted. The old timestamp forces a password change on first sign-in; the Auth password-change trigger then records future changes. Use `founder` as the role only for a separately authorized founder account.
+6. Copy the Project URL and anon/publishable key from **Project Settings → API**.
+7. On the first authorized dashboard visit, review and save the starter art forms, journey entries and team members to initialize the managed content.
+8. Configure registration event details and keep registration closed until payment instructions have been checked.
 
-Your Supabase project should already have:
+## 2. Configure the website
 
-- Authentication enabled
-- `blogs` and `reviews` tables created
-- Admin user created
-
-Get your Supabase credentials:
-
-1. Go to your Supabase project settings
-2. API Settings → Copy:
-   - Project URL
-   - `anon` public key
-
-### 2. Update Environment Variables
-
-Update your `.env` file with Supabase credentials:
+For local development, copy `.env.example` to `.env` and set:
 
 ```env
-# Supabase Configuration
 VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key-here
-
-# API URL - for local development
-VITE_API_URL=/api
+VITE_SUPABASE_ANON_KEY=your-public-anon-or-publishable-key
 ```
 
-### 3. Push to GitHub
+In Vercel, add those same variables to the project, then use:
 
-```bash
-git add .
-git commit -m "Ready for deployment"
-git push origin main
-```
+- Build command: `npm run build`
+- Output directory: `dist`
 
-### 4. Deploy to Vercel
+`vercel.json` rewrites direct routes such as `/login`, `/admin` and `/register` to the SPA entry point.
 
-1. Go to [vercel.com](https://vercel.com) and sign in
-2. Click "Add New" → "Project"
-3. Import your GitHub repository `natyakshetra-academy`
-4. Configure project:
+## 3. Run locally
 
-   - **Framework Preset**: Vite
-   - **Root Directory**: `./` (default)
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-
-5. **Add Environment Variables** (click "Environment Variables"):
-
-   ```
-   VITE_SUPABASE_URL = https://your-project.supabase.co
-   VITE_SUPABASE_ANON_KEY = your-anon-key-here
-   VITE_API_URL = /api
-   ```
-
-6. Click "Deploy" and wait for deployment to complete
-
-### 5. Verify Deployment
-
-After deployment completes:
-
-1. Vercel will provide your deployment URL: `https://your-app.vercel.app`
-2. Test the following:
-   - Homepage loads correctly
-   - Navigation works
-   - Blogs section displays
-   - Reviews section displays
-   - Admin login button appears when scrolling to contact section
-
-### 6. Test Admin Login
-
-1. Scroll to the contact section
-2. Click the settings icon (admin button)
-3. Login with your Supabase admin credentials
-4. Verify you can:
-   - Create/edit/delete blogs
-   - Create/edit/delete reviews
-   - Upload images
-
-## 🏃 Local Development
-
-### Start Development Server
-
-```bash
-# Install dependencies (first time only)
-npm install
-
-# Start Vite dev server
+```sh
+npm ci
 npm run dev
 ```
 
-Visit: `http://localhost:5173`
+The Vite server prints its local URL. Admin login is at `/login`; the protected editor is at `/admin`. Supabase is required for sign-in and persistent updates.
 
-### Start Backend Server (for testing locally)
+## 4. Security and operations
 
-```bash
-# In a new terminal
-cd server
-npm install
-node server.js
-```
+- Admin role and password age are checked against `admin_profiles`. Database policies reject dashboard access when the password is older than 180 days.
+- Admins are provisioned in Supabase Auth and explicitly authorized in `admin_profiles`; public account creation must stay disabled.
+- `public-content` contains public website images. `payment-screenshots` is private; only authorized admins can read short-lived signed URLs.
+- Registration inserts are accepted only while the configured registration is open, and new records are constrained to `Pending Verification`. The database also checks that the referenced screenshot exists in the private bucket and is stored under that registration's UUID. Payment review is manual.
+- Admin dashboard content is stored in `art_forms`, `journey_items` and `team_members`; public sections subscribe to Realtime updates and refetch at page load.
+- `server/api.js` exposes only a health endpoint. Supabase owns authentication, persistence and access policies.
 
-Update `.env` to use local API:
+## 5. Release verification
 
-```env
-VITE_API_URL=http://localhost:5000/api
-```
+Verify in the configured Supabase project:
 
-## 🎯 Architecture
+1. Unauthorized users cannot access `/admin`; authorized admin and founder accounts can.
+2. Expired accounts must change their password before dashboard use. Voluntary password changes and logout work.
+3. CRUD, ordering, active toggles, image uploads and Realtime updates work for art forms, journey, team and news.
+4. Registration is blocked while closed and can be submitted while open. UTR and screenshot persist; screenshot URLs are not public.
+5. Admins can inspect evidence, update verification status and export filtered registration data.
+6. Test desktop and mobile layouts and direct route loading after deployment.
 
-```
-Frontend (Vite/React)
-    ↓
-Vercel Serverless Functions (/api/*)
-    ↓
-Supabase (Database + Auth)
-```
-
-**Components:**
-
-- **Frontend**: React + Vite (hosted on Vercel)
-- **Backend**: Vercel Serverless Functions (in `/api` folder)
-- **Database**: Supabase PostgreSQL
-- **Authentication**: Supabase Auth
-- **Storage**: Supabase Storage (for images)
-
-**Cost**: FREE! ✨
-
-## 🔧 Common Issues
-
-### API Routes Not Working
-
-- Check that `/api` folder exists in your repository
-- Verify `vercel.json` is correctly configured
-- Check Vercel function logs in deployment dashboard
-
-### Supabase Connection Errors
-
-- Verify environment variables are set correctly in Vercel
-- Check that Supabase URL and anon key are valid
-- Ensure Supabase project is active
-
-### Login Not Working
-
-- Make sure admin user exists in Supabase Auth
-- Check browser console for errors
-- Verify API routes are accessible
-- For local development, ensure backend server is running
-
-### Images Not Uploading
-
-- Check Supabase Storage bucket is created
-- Verify bucket permissions allow authenticated uploads
-- Check file size limits
-
-## 📝 Environment Variables Reference
-
-### Production (Vercel)
-
-```env
-VITE_SUPABASE_URL=https://xxx.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-VITE_API_URL=/api
-```
-
-### Local Development
-
-```env
-VITE_SUPABASE_URL=https://xxx.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-VITE_API_URL=http://localhost:5000/api  # If using local server
-# OR
-VITE_API_URL=/api  # If using Vercel functions locally
-```
-
-## 🎉 You're All Set!
-
-Your Natyakshetra Arts Academy app is now deployed and live! Share your Vercel URL with others.
+Live Auth, RLS, Storage and payment/WhatsApp flows require the real Supabase project and cannot be verified from a local build alone.

@@ -113,10 +113,8 @@ export const activeStages = (content: SiteContent) =>
 
 const withOrder = <T extends { id: string }>(
   items: Omit<T, 'order' | 'active'>[]
-): T[] =>
-  items.map(
-    (item, index) => ({ ...item, order: index, active: true }) as T
-  );
+): (Omit<T, 'order' | 'active'> & { order: number; active: boolean })[] =>
+  items.map((item, index) => ({ ...item, order: index, active: true }));
 
 /* ------------------------------------------------------------------ */
 /* Seed data                                                          */
@@ -452,13 +450,14 @@ export const normaliseContent = (raw: unknown): SiteContent => {
     }
 
     return {
-      art_forms: artForms.length > 0 ? artForms : DEFAULT_ART_FORMS,
+      art_forms: Array.isArray(value.art_forms) ? artForms : DEFAULT_ART_FORMS,
       journey_items:
-        journeyItems.length > 0 ? journeyItems : DEFAULT_JOURNEY_ITEMS,
-      team_members:
-        asArray(value.team_members).length > 0
-          ? asArray(value.team_members).map(normaliseTeam)
-          : DEFAULT_TEAM,
+        Array.isArray(value.journey_items) || legacyStages
+          ? journeyItems
+          : DEFAULT_JOURNEY_ITEMS,
+      team_members: Array.isArray(value.team_members)
+        ? asArray(value.team_members).map(normaliseTeam)
+        : DEFAULT_TEAM,
       updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : undefined,
     };
   }
@@ -470,12 +469,12 @@ export const normaliseContent = (raw: unknown): SiteContent => {
   const team = asArray(value.team).map(normaliseTeam);
 
   return {
-    art_forms: artForms.length > 0 ? artForms : DEFAULT_ART_FORMS,
+    art_forms: Array.isArray(value.artForms) ? artForms : DEFAULT_ART_FORMS,
     journey_items:
-      productions.length > 0 || stages
+      Array.isArray(value.productions) || stages
         ? [...productions, ...(stages ? flattenLegacyStages(stages) : [])]
         : DEFAULT_JOURNEY_ITEMS,
-    team_members: team.length > 0 ? team : DEFAULT_TEAM,
+    team_members: Array.isArray(value.team) ? team : DEFAULT_TEAM,
     updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : undefined,
   };
 };
