@@ -16,6 +16,7 @@ import {
 import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
 import { Label } from './ui/label';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 
 const WHATSAPP = 'https://wa.me/918073885917';
 const INSTAGRAM = 'https://www.instagram.com/natyakshetra_arts_academy/?hl=en';
@@ -124,7 +125,7 @@ const Contact: React.FC = () => {
       }
     };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     const nextErrors: { fullName?: string; phone?: string; trialDate?: string } = {};
@@ -156,11 +157,61 @@ const Contact: React.FC = () => {
       .filter(Boolean)
       .join('\n');
 
-    window.open(
-      `${WHATSAPP}?text=${encodeURIComponent(lines)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
+    const whatsappUrl = `${WHATSAPP}?text=${encodeURIComponent(lines)}`;
+
+    // Open WhatsApp synchronously (inside the click) so popup blockers allow it.
+    const popup = window.open(whatsappUrl, '_blank');
+    if (popup) popup.opener = null;
+
+    // Save the enquiry and email it to the academy. Failures here never block
+    // the WhatsApp hand-off, but they are logged.
+    const payload = {
+      fullName: form.fullName.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim(),
+      trialDate: form.trialDate,
+      artForm: form.artForm,
+      experience: form.experience,
+      message: form.message.trim(),
+    };
+
+    const saveToDatabase = async () => {
+      if (!isSupabaseConfigured) return;
+      const { error } = await supabase.from('trial_requests').insert({
+        full_name: payload.fullName,
+        phone: payload.phone,
+        email: payload.email,
+        trial_date: payload.trialDate,
+        art_form: payload.artForm,
+        experience: payload.experience,
+        message: payload.message,
+      });
+      if (error) throw error;
+    };
+
+    const sendEmail = async () => {
+      const res = await fetch('/api/trial-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      });
+      if (!res.ok) throw new Error(`Email request failed (${res.status})`);
+    };
+
+    const pending = Promise.allSettled([saveToDatabase(), sendEmail()]).then((results) => {
+      results.forEach((r) => {
+        if (r.status === 'rejected') console.error('Trial enquiry delivery problem:', r.reason);
+      });
+    });
+
+    if (!popup) {
+      // Popup blocked or unavailable (e.g. in-app browsers): let the saves
+      // finish (max 4s), then continue to WhatsApp in this tab.
+      await Promise.race([pending, new Promise((r) => setTimeout(r, 4000))]);
+      window.location.href = whatsappUrl;
+      return;
+    }
 
     setSubmitted(true);
     setForm(EMPTY_FORM);
