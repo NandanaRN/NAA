@@ -134,6 +134,14 @@ const Footer: React.FC = () => {
             <Lock size={11} /> Admin
           </a>
         </div>
+        <p className="mt-3 text-center text-[10px] leading-relaxed tracking-wide text-gray-500">
+          <span className="font-bold uppercase tracking-[0.16em] text-[#D97706]">
+            Developed by:
+          </span>{' '}
+          Nandana R Nair <span className="text-gray-600">(Design and Frontend)</span>
+          <span className="mx-2 text-[#B91C1C]">·</span>
+          Karasi Sonica <span className="text-gray-600">(Backend and admin)</span>
+        </p>
       </div>
     </footer>
   );
