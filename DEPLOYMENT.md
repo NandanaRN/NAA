@@ -36,6 +36,18 @@ In Vercel, add those same variables to the project, then use:
 - Build command: `npm run build`
 - Output directory: `dist`
 
+### Trial enquiry emails
+
+The "Book a Trial" form saves each enquiry to `public.trial_requests` (re-run `supabase/schema.sql`) and emails it via `/api/trial-request` (Vercel function `api/trial-request.js`, or Express with `npm start`). Add these server-side variables in Vercel (and `.env` locally):
+
+```env
+RESEND_API_KEY=re_...                       # from resend.com
+ENQUIRY_TO_EMAIL=natyakshetraartsacademy.naa@gmail.com
+ENQUIRY_FROM_EMAIL=NAA Website <onboarding@resend.dev>
+```
+
+Until a domain is verified in Resend, `onboarding@resend.dev` can only deliver to the email address of the Resend account owner. Verify a domain and change `ENQUIRY_FROM_EMAIL` to send to any inbox.
+
 `vercel.json` rewrites direct routes such as `/login`, `/admin` and `/register` to the SPA entry point.
 
 ## 3. Run locally

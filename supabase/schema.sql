@@ -445,3 +445,30 @@ begin
   end loop;
 end;
 $$;
+
+-- Book a Trial enquiries (public insert only; admins read and manage).
+create table if not exists public.trial_requests (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null check (char_length(btrim(full_name)) between 1 and 120),
+  phone text not null check (phone ~ '^[+0-9][0-9 -]{6,24}$'),
+  email text not null default '' check (char_length(email) <= 254),
+  trial_date date not null,
+  art_form text not null default '' check (char_length(art_form) <= 80),
+  experience text not null default '' check (char_length(experience) <= 40),
+  message text not null default '' check (char_length(message) <= 2000),
+  status text not null default 'New' check (status in ('New', 'Contacted', 'Closed')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.trial_requests enable row level security;
+
+grant insert on public.trial_requests to anon, authenticated;
+grant select, update, delete on public.trial_requests to authenticated;
+
+drop policy if exists "Public submits trial requests" on public.trial_requests;
+create policy "Public submits trial requests" on public.trial_requests
+  for insert to anon, authenticated with check (status = 'New');
+
+drop policy if exists "Admins manage trial requests" on public.trial_requests;
+create policy "Admins manage trial requests" on public.trial_requests
+  for all to authenticated using (public.naa_is_admin()) with check (public.naa_is_admin());

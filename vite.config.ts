@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
     port: 8080,
+    // Local dev: run `npm start` (port 5001) to handle /api/trial-request emails.
+    proxy: { "/api": "http://localhost:5001" },
   },
   plugins: [
     react(),
