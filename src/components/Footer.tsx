@@ -3,8 +3,8 @@ import { Instagram, Phone, Mail, MapPin, MessageCircle, Lock } from 'lucide-reac
 
 const INSTAGRAM = 'https://www.instagram.com/natyakshetra_arts_academy/?hl=en';
 const WHATSAPP = 'https://wa.me/9180285917';
-const PHONE = '+91 80738 85917';
-const PHONE_TEL = 'tel:+918073885917';
+const PHONE = '+91 91802 85917';
+const PHONE_TEL = 'tel:+919180285917';
 const EMAIL = 'natyakshetraartsacademy.naa@gmail.com';
 
 const quickLinks = [
