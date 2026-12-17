@@ -2,7 +2,7 @@ import React from 'react';
 import { Instagram, Phone, Mail, MapPin, MessageCircle, Lock } from 'lucide-react';
 
 const INSTAGRAM = 'https://www.instagram.com/natyakshetra_arts_academy/?hl=en';
-const WHATSAPP = 'https://wa.me/918073885917';
+const WHATSAPP = 'https://wa.me/9180285917';
 const PHONE = '+91 80738 85917';
 const PHONE_TEL = 'tel:+918073885917';
 const EMAIL = 'natyakshetraartsacademy.naa@gmail.com';
